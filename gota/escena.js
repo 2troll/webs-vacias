@@ -7,18 +7,20 @@ const esc = new THREE.Scene(), lluvia = new THREE.Scene(), cam = new THREE.Persp
 const V3 = (...a) => new THREE.Vector3(...a);
 const u = {
   t: { value: 0 }, T: { value: 0 }, G: { value: V3() }, ojo: { value: V3() }, giro: { value: new THREE.Matrix3() },
-  tan: { value: new THREE.Vector2(1, 1) }, sube: { value: .2 }, res: { value: new THREE.Vector2(1, 1) }, vel: { value: 0 },
+  tan: { value: new THREE.Vector2(1, 1) }, sube: { value: .2 }, res: { value: new THREE.Vector2(1, 1) }, vel: { value: 0 }, foco: { value: 0 },
+  modo: { value: new THREE.Vector4() }, lado: { value: V3() }, inc: { value: new THREE.Vector2(1, 0) },
 };
 const RADIO = .3, CHOQUE = .78;
 
 const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: u, depthTest: false, depthWrite: false, defines: { OCT: movil ? 4 : 5, PASOS: movil ? 64 : 96 },
   vertexShader: 'void main(){gl_Position=vec4(position,1.);}',
-  fragmentShader: `uniform float t,T,sube,vel;uniform vec3 G,ojo;uniform mat3 giro;uniform vec2 tan,res;
+  fragmentShader: `uniform float t,T,sube,vel,foco;uniform vec4 modo;uniform vec3 lado;uniform vec2 inc;uniform vec3 G,ojo;uniform mat3 giro;uniform vec2 tan,res;
   const vec3 SOL=normalize(vec3(.22,.16,-1.));
   float h(vec2 v){v=fract(v*vec2(123.34,456.21));v+=dot(v,v+45.32);return fract(v.x*v.y);}
   float n(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-  float fb(vec2 v){float s=0.,a=.5;for(int i=0;i<OCT;i++){s+=a*n(v);v=mat2(1.6,1.2,-1.2,1.6)*v+3.1;a*=.5;}return s;}
+  float nit=9.; // detalle: bajo = fondo desenfocado, como en una foto macro
+  float fb(vec2 v){float s=0.,a=.5;for(int i=0;i<OCT;i++){if(float(i)>=nit){float r=nit-float(i)+1.;if(r<=0.){s+=a*.5;a*=.5;continue;}s+=a*mix(.5,n(v),r);}else s+=a*n(v);v=mat2(1.6,1.2,-1.2,1.6)*v+3.1;a*=.5;}return s;}
   float smin(float a,float b,float k){float e=max(k-abs(a-b),0.)/k;return min(a,b)-e*e*k*.25;}
 
   vec3 cielo(vec3 d){
@@ -59,22 +61,23 @@ const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMat
   vec3 mundo(vec3 o,vec3 d){
    vec3 c=d.y>0.?cielo(d):mar(o,d);
    float dy=14.-o.y,k=dy/d.y;
+   if(dy<0.)c=mix(c,mix(vec3(1.,.69,.52),vec3(.6,.33,.5),exp(-max(k,0.)*.016)),.88*smoothstep(0.,-3.,dy)*step(d.y,0.));
    if(k>0.){vec2 q=o.xz+d.xz*k;q.y-=o.y*.3;float f=fb(q*.13+t*.012),f2=fb(q*.13+t*.012+SOL.xz*.4);
-    float den=smoothstep(dy<0.?.26:.4,dy<0.?.52:.74,f)*exp(-k*(dy<0.?.0025:.006));
-    float luz=clamp(.5+(f-f2)*(dy<0.?5.5:3.6),0.,1.);
+    float den=smoothstep(dy<0.?.24-.1*foco:.4,dy<0.?.52+.16*foco:.74,f)*exp(-k*(dy<0.?.011:.006));
+    float luz=clamp(.5+(f-f2)*(dy<0.?4.6:3.6),0.,1.);
     vec3 nb=mix(vec3(.43,.25,.46),vec3(1.,.82,.7),luz)+vec3(1.,.55,.3)*pow(max(dot(d,SOL),0.),6.)*.25;
     c=mix(c,mix(nb,vec3(1.,.69,.55),1.-exp(-k*.0055)),den);}
    float dentro=exp(-pow(dy/2.4,2.));
    if(dentro>.01){vec3 br=mix(vec3(.78,.5,.58),vec3(1.,.85,.75),fb(d.xz*2.+d.y*2.+vec2(0.,o.y*.9)+t*.05)+d.y*.3);c=mix(c,br,dentro*.95);}
    return c;}
 
-  // Gota en caída: esfera achatada por debajo por el aire, que vibra
+  // Gota en caída: modos de vibración reales (armónicos de Legendre) sobre la base achatada por el aire
   float gota(vec3 q){
-   float R=${RADIO.toFixed(2)},v=sin(t*5.2)*.045+sin(t*8.1+1.)*.018,ch=.1+vel*.1;
-   float ab=smoothstep(.25*R,-R,q.y);
-   vec3 e=vec3(R*(1.+ch*.45-v*.5),R*(1.-ch*.55+v-ab*ch*.9),R*(1.+ch*.45-v*.5+sin(t*6.3)*.012));
-   float k0=length(q/e),k1=length(q/(e*e));
-   return k0*(k0-1.)/k1+sin(q.x*13.+t*4.)*sin(q.y*11.-t*5.)*sin(q.z*12.+t*3.)*.0035;}
+   q.xy=mat2(inc.x,inc.y,-inc.y,inc.x)*q.xy;
+   float l=length(q)+1e-5;vec3 m=q/l;float x=m.y,x2=x*x,f=atan(m.z,m.x),s2=1.-x2;
+   float P2=1.5*x2-.5,P3=x*(2.5*x2-1.5),P4=4.375*x2*x2-3.75*x2+.375,P5=x*(7.875*x2*x2-8.75*x2+1.875);
+   float R=${RADIO.toFixed(2)}*(1.+modo.x*P2+modo.y*P3+modo.z*P4+modo.w*P5+s2*(lado.x*cos(2.*f+lado.z)+lado.y*x*cos(f*2.-lado.z*1.7))+.0025*s2*sin(x*15.-t*8.));
+   return (l-R)*.86;}
   // Salpicadura: corona, chorro central y gotas sueltas
   float salpica(vec3 q){
    float l=length(q.xz),y=q.y-choque(l),d=y*.75;
@@ -104,13 +107,13 @@ const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMat
 
   vec3 pinta(vec3 o,vec3 d){
    if(T<=0.){
-    vec3 c0=o-G;float b=dot(c0,d),R=.42,D=b*b-dot(c0,c0)+R*R;
+    float cob=0.;vec3 bo=vec3(0.);vec3 c0=o-G;float b=dot(c0,d),R=.46,D=b*b-dot(c0,c0)+R*R;
     if(D>0.){
      float k=-b-sqrt(D),fin=-b+sqrt(D),m=1.,mk=k;
-     for(int i=0;i<40;i++){float s=gota(c0+d*k);if(s<m){m=s;mk=k;}if(s<.0006||k>fin)break;k+=s*.9;}
+     for(int i=0;i<44;i++){float s=gota(c0+d*k);if(s<m){m=s;mk=k;}if(s<.0006||k>fin)break;k+=s*.9;}
      if(m<.0006){
       vec3 q=c0+d*k,N=nG(q),i1=refract(d,N,.752);
-      float w=.02;for(int i=0;i<28;i++){float s=-gota(q+i1*w);if(s<.0006&&w>.03)break;w+=max(s,.002)*.9;}
+      float w=.02;for(int i=0;i<32;i++){float s=-gota(q+i1*w);if(s<.0006&&w>.03)break;w+=max(s,.002)*.9;}
       vec3 q2=q+i1*w,N2=-nG(q2),i2=refract(i1,N2,1.33);
       if(dot(i2,i2)<.1){vec3 rb=reflect(i1,N2);i2=refract(rb,N2,.752);if(dot(i2,i2)<.1)i2=rb;}
       vec3 a=mundo(G+q2,normalize(i2));
@@ -120,9 +123,10 @@ const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMat
       a=mix(a,cielo(vec3(R1.x,abs(R1.y),R1.z)),F);
       a+=vec3(1.,.93,.84)*pow(max(dot(R1,normalize(SOL+vec3(0.,.35,0.))),0.),220.)*2.2;
       a+=vec3(1.,.95,.9)*pow(max(dot(R1,normalize(vec3(-.5,.8,.35))),0.),90.)*.8;
-      return a;}}
+      return a;}
+      cob=smoothstep(2.2*tan.y/res.y*mk,0.,m)*.75;vec3 Nb=normalize(c0+d*mk);bo=cielo(vec3(reflect(d,Nb).x,abs(reflect(d,Nb).y),reflect(d,Nb).z))*.8;}
     // sombra y reflejo en el mar justo antes de tocar
-    return mundo(o,d);}
+    nit=mix(9.,1.9,foco);vec3 fo=mundo(o,d);nit=9.;return mix(fo,bo,cob);}
    // caja alrededor del choque
    vec3 q=o-vec3(G.x,0.,G.z);vec3 iv=1./d,a=(vec3(-2.6,-.6,-2.6)-q)*iv,b=(vec3(2.6,1.75,2.6)-q)*iv,mi=min(a,b),ma=max(a,b);
    float k=max(max(mi.x,mi.y),max(mi.z,0.)),fin=min(ma.x,min(ma.y,ma.z));
@@ -163,19 +167,19 @@ const hilos = new THREE.Mesh(g, new THREE.ShaderMaterial({
   uniforms: ul, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 s;uniform float corre,largo,ver;uniform vec3 G;varying vec2 v;varying float o;
   void main(){vec3 c=vec3(s.x-.5,fract(s.y+corre*(.6+s.w*.6))-.5,s.z-.5)*vec3(11.,7.,11.);
-   float cerca=length(c.xz);c+=G;float L=.03+largo*(.5+s.w);
+   float cerca=length(c.xz);c+=G;float L=.026+.09*pow(s.w,9.)+largo*(.5+s.w);
    vec4 a=viewMatrix*vec4(c-vec3(0.,L*.5,0.),1.),b=viewMatrix*vec4(c+vec3(0.,L*.5,0.),1.);
    vec4 p=mix(a,b,position.y);vec2 e=b.xy/-b.z-a.xy/-a.z;e=length(e)<1e-4?vec2(0.,1.):normalize(e);
-   p.xy+=vec2(-e.y,e.x)*position.x*(.007+.009*s.w);
-   v=vec2(position.x,position.y);o=ver*smoothstep(.9,1.6,cerca)*smoothstep(.5,1.4,-p.z)*smoothstep(9.,4.,-p.z)*mix(1.,.45,clamp(largo*1.4,0.,1.));
+   float gr=pow(s.w,9.);p.xy+=vec2(-e.y,e.x)*position.x*(.006+.008*s.w+.05*gr);
+   v=vec2(position.x,position.y);o=ver*smoothstep(.8,1.5,cerca)*smoothstep(.5,1.4,-p.z)*smoothstep(9.,4.,-p.z)*mix(1.,.45,clamp(largo*1.4,0.,1.))*mix(1.,.4,gr);
    gl_Position=projectionMatrix*p;}`,
   fragmentShader: 'varying vec2 v;varying float o;void main(){float y=v.y*2.-1.;float a=(1.-v.x*v.x)*(1.-y*y);gl_FragColor=vec4(1.,.93,.88,a*o*.62);}',
 })); hilos.frustumCulled = false; lluvia.add(hilos);
 
 // Recorrido de cámara: [scroll, giro, elevación, distancia]
 const vista = [
-  [0, -.42, .13, 2.5], [.2, .35, .95, 2.7], [.4, 1.25, .16, 1.75], [.6, .55, -.52, 2.2],
-  [CHOQUE, -.12, .2, 3.3], [.9, -.5, .27, 3.7], [1, -.85, .34, 4.8],
+  [0, -.45, .08, 1.75], [.16, .95, .55, 1.8], [.3, 2.3, .2, 1.45], [.44, 3.7, -.3, 1.6], [.6, 5.1, -.42, 1.85],
+  [CHOQUE, 6.16, .2, 3.3], [.9, 5.75, .27, 3.7], [1, 5.4, .34, 4.6],
 ];
 function camara(p) {
   let i = 0; while (i < vista.length - 2 && p > vista[i + 1][0]) i++;
@@ -185,7 +189,7 @@ function camara(p) {
     return (2 * k3 - 3 * k2 + 1) * a[j] + (k3 - 2 * k2 + k) * m1 + (-2 * k3 + 3 * k2) * b[j] + (k3 - k2) * m2;
   });
 }
-let T = 0, otra = 0, antes = 30, vel = 0, corre = 0, alto = false; const m4 = new THREE.Matrix4();
+let ronda = 0, T = 0, otra = 0, antes = 30, vel = 0, corre = 0, alto = false; const m4 = new THREE.Matrix4();
 animar(r, (w, a, dpr) => {
   u.res.value.set(w * dpr, a * dpr); alto = w < a; const ty = alto ? .6 : .46;
   u.tan.value.set(ty * w / a, ty); cam.fov = Math.atan(ty) * 2 * 180 / Math.PI; cam.aspect = w / a; cam.updateProjectionMatrix();
@@ -202,15 +206,28 @@ animar(r, (w, a, dpr) => {
   let Hg = H;
   if (H > .02) otra = 0;
   else if (T > 7.4 || otra) { otra += dt * .62; Hg = 7 - 4.9 * otra * otra; if (Hg <= .02) { otra = 0; T = .001; Hg = 0; } else T = 0; }
+  // vibración: alterna alargada y aplastada, y la velocidad la aplasta por debajo
+  const lat = .75 + .25 * Math.sin(t * .4), w = t * 3.1;
+  u.modo.value.set(-.085 - vel * .07 + Math.cos(w) * .085 * lat, .03 + vel * .035 + Math.sin(w * 1.94 + .6) * .032, .008 + Math.cos(w * 2.9 + 1) * .011, Math.sin(w * 3.9) * .003);
+  u.lado.value.set(Math.sin(w * .97 + 2) * .038, Math.cos(w * 1.6) * .03, t * .5);
+  const ang = Math.sin(t * .9) * .1 + Math.sin(t * 1.7) * .05; u.inc.value.set(Math.cos(ang), Math.sin(ang));
+  u.foco.value = Math.min(1, Math.max(0, (H - .5) / 5));
   u.t.value = t; u.T.value = T; u.vel.value = vel; u.G.value.set(0, Hg + RADIO, 0);
   let [az, el, di] = camara(p);
-  az += Math.sin(t * .23) * .1 + raton.sx * .28; el += Math.sin(t * .31) * .025 - raton.sy * .12; if (alto) di *= 1.45;
+  // además del scroll, la cámara da vueltas sola alrededor de la gota
+  const libre = 1 - Math.min(1, Math.max(0, (p - .45) / .27)), sua = libre * libre * (3 - 2 * libre);
+  if (libre === 1) { ronda += dt * .2; if (ronda > Math.PI) ronda -= 2 * Math.PI; }
+  az += ronda * sua + (1 - sua) * Math.sin(t * .17) * .42 + raton.sx * .3;
+  el += Math.sin(t * .27) * .1 * (.35 + .65 * sua) - raton.sy * .14; di *= 1 + Math.sin(t * .21 + 1) * .07; if (alto) di *= 1.45;
   const F = V3(0, H + RADIO, 0); if (H < .02) F.y = RADIO + .1;
+  // la gota se balancea dentro del cuadro: la cámara la persigue con algo de retraso
+  const bal = Math.min(1, H / 3);
+  F.x += (Math.sin(t * .83) * .05 + Math.sin(t * 1.9) * .015) * bal; F.y += (Math.sin(t * .67 + 2) * .06 + vel * .16) * bal; F.z += Math.cos(t * .74) * .05 * bal;
   cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(di).add(F);
   cam.position.y = Math.max(cam.position.y, .42);
   // el agua sacude un poco la cámara al recibir el golpe
   if (T > 0 && T < .6) cam.position.y += Math.sin(T * 60) * .012 * (1 - T / .6);
-  cam.up.set(Math.sin(t * .19) * .035, 1, 0); cam.lookAt(F); cam.updateMatrixWorld();
+  const lad = (.06 + Math.sin(t * .37) * .05) * sua + Math.sin(t * .19) * .02; cam.up.set(Math.cos(az) * lad, 1, -Math.sin(az) * lad); cam.lookAt(F); cam.updateMatrixWorld();
   u.ojo.value.copy(cam.position); u.giro.value.setFromMatrix4(m4.extractRotation(cam.matrixWorld));
   ul.corre.value = corre; ul.largo.value = vel * 1.1; ul.ver.value = Math.min(1, Math.max(0, H / 2));
   r.clear(); r.render(esc, cam); if (H > .02) r.render(lluvia, cam);
