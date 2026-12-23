@@ -1,84 +1,217 @@
 import * as THREE from 'three';
-import { animar, paso, raton, movil } from '../comun/base.js';
+import { animar, paso, raton, movil, quieto } from '../comun/base.js';
 
 const r = new THREE.WebGLRenderer({ canvas: document.getElementById('escena'), powerPreference: 'high-performance' });
-const esc = new THREE.Scene(), cam = new THREE.Camera();
-const u = { t: { value: 0 }, p: { value: 0 }, m: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(1, 1) } };
-esc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: u, depthTest: false, defines: { OCT: movil ? 4 : 5 },
+r.autoClear = false;
+const esc = new THREE.Scene(), lluvia = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, .05, 200);
+const V3 = (...a) => new THREE.Vector3(...a);
+const u = {
+  t: { value: 0 }, T: { value: 0 }, G: { value: V3() }, ojo: { value: V3() }, giro: { value: new THREE.Matrix3() },
+  tan: { value: new THREE.Vector2(1, 1) }, sube: { value: .2 }, res: { value: new THREE.Vector2(1, 1) }, vel: { value: 0 },
+};
+const RADIO = .3, CHOQUE = .78;
+
+const cuadro = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: u, depthTest: false, depthWrite: false, defines: { OCT: movil ? 4 : 5, PASOS: movil ? 64 : 96 },
   vertexShader: 'void main(){gl_Position=vec4(position,1.);}',
-  fragmentShader: `uniform float t,p;uniform vec2 m,res;
+  fragmentShader: `uniform float t,T,sube,vel;uniform vec3 G,ojo;uniform mat3 giro;uniform vec2 tan,res;
+  const vec3 SOL=normalize(vec3(.22,.16,-1.));
   float h(vec2 v){v=fract(v*vec2(123.34,456.21));v+=dot(v,v+45.32);return fract(v.x*v.y);}
   float n(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
   float fb(vec2 v){float s=0.,a=.5;for(int i=0;i<OCT;i++){s+=a*n(v);v=mat2(1.6,1.2,-1.2,1.6)*v+3.1;a*=.5;}return s;}
-  const vec3 SOL=normalize(vec3(.22,.16,-1.));
+  float smin(float a,float b,float k){float e=max(k-abs(a-b),0.)/k;return min(a,b)-e*e*k*.25;}
+
   vec3 cielo(vec3 d){
    float y=max(d.y,0.),s=max(dot(d,SOL),0.);
    vec3 c=mix(vec3(1.,.66,.45),vec3(.86,.42,.5),smoothstep(0.,.22,y));
    c=mix(c,vec3(.42,.3,.56),smoothstep(.15,.62,y));c=mix(c,vec3(.16,.17,.4),smoothstep(.5,1.,y));
+   c=mix(c,c*vec3(.8,.74,.95),.5-.5*dot(normalize(d.xz+1e-4),normalize(SOL.xz)));
    c+=vec3(1.,.62,.32)*pow(s,14.)*.55+vec3(1.,.86,.66)*pow(s,900.)*3.+vec3(1.,.8,.55)*pow(s,120.)*.5;
    float k=fb(d.xz/(y+.14)*.8+vec2(t*.01,0.));
-   c=mix(c,vec3(1.,.78,.66),smoothstep(.52,.85,k)*.55*smoothstep(.02,.2,d.y));return c;}
-  // altura de la cámara sobre el mar: baja con el scroll
-  float alto(){return mix(30.,1.15,smoothstep(0.,.86,p));}
-  float anillo(vec2 q){float T=max(0.,p-.88)*30.,l=length(q),s=0.;
-   for(int i=0;i<3;i++){float R=T*2.2-float(i)*1.1;s+=sin((l-R)*6.)*exp(-pow((l-R)*1.5,2.))*step(0.,R)/(1.+l*.35);}return s*step(.001,T);}
-  float ola(vec2 q){float s=fb(q*.34+t*.05)*1.1+fb(q*1.3-t*.09)*.34;return s;}
-  vec3 mar(vec3 o,vec3 d){
-   float k=o.y/max(-d.y,.002);vec2 q=o.xz+d.xz*k;float e=.03+k*.004;
-   float a=ola(q),an=anillo(q-vec2(0.,-6.2));
+   return mix(c,vec3(1.,.78,.66),smoothstep(.52,.85,k)*.55*smoothstep(.02,.2,d.y));}
+  float ola(vec2 q){return fb(q*.34+t*.05)*1.1+fb(q*1.3-t*.09)*.34;}
+  // Altura del agua por el choque: cráter que se abre y se cierra, y anillos que se alejan
+  float choque(float l){
+   if(T<=0.)return 0.;
+   float Rc=.3+.62*sqrt(min(T,1.5)),A=.46*sin(3.1416*clamp(T/1.25,0.,1.))*smoothstep(0.,.12,T);
+   float s=-A*exp(-pow(l/Rc,4.));
+   float fr=T*1.15+.2,e=exp(-T*.16)*smoothstep(7.4,5.2,T);
+   float tren=smoothstep(fr+.35,fr-.25,l)*smoothstep(max(0.,fr-3.4),fr-.3,l);
+   s+=.062*e*tren*sin((l-fr)*7.5)*smoothstep(.25,.9,T)/(1.+l*.28);
+   return s;}
+  vec3 piel(vec2 q,float k){ // normal del oleaje
+   float e=.03+k*.004,a=ola(q);
    vec3 N=normalize(vec3(a-ola(q+vec2(e,0)),e*2.6,a-ola(q+vec2(0,e))));
-   vec2 g=vec2(anillo(q+vec2(.03,6.2))-an,anillo(q+vec2(0.,6.23))-an)/.03;
-   N=normalize(N-vec3(g.x,0.,g.y)*.15);
-   N=normalize(mix(N,vec3(0,1,0),clamp(k*.008,0.,.8)));
-   float F=.04+.96*pow(1.-max(dot(N,-d),0.),5.);
+   float calma=mix(.42,1.,smoothstep(1.,14.,length(q-G.xz)+ojo.y*.8));
+   return normalize(mix(vec3(0,1,0),N,calma*(1.-clamp(k*.008,0.,.8))));}
+  vec3 agua(vec3 d,vec3 N,float k,float a){
+   float F=.03+.97*pow(1.-max(dot(N,-d),0.),5.);
    vec3 R=reflect(d,N);R.y=abs(R.y);
-   vec3 c=mix(vec3(.035,.1,.2),vec3(.1,.27,.36),smoothstep(.35,.9,a*.75));
+   vec3 c=mix(vec3(.035,.1,.2),vec3(.1,.27,.36),a);
    c=mix(c,cielo(R),clamp(F*1.25+.1,0.,1.));
    c+=vec3(1.,.72,.45)*pow(max(dot(R,SOL),0.),260.)*2.;
    return mix(c,vec3(1.,.67,.5),1.-exp(-k*.012));}
+  vec3 mar(vec3 o,vec3 d){
+   float k=max(o.y,.001)/max(-d.y,.002);vec2 q=o.xz+d.xz*k,b=q-G.xz;
+   vec3 N=piel(q,k);float l=length(b);
+   if(T>0.&&l<14.){float g=(choque(l+.02)-choque(l-.02))/.04;N=normalize(N-vec3(b.x,0.,b.y)/(l+.001)*g);}
+   return agua(d,N,k,.45);}
   vec3 mundo(vec3 o,vec3 d){
    vec3 c=d.y>0.?cielo(d):mar(o,d);
-   // mar de nubes a 14 m: se ve desde arriba, se atraviesa, y queda encima
    float dy=14.-o.y,k=dy/d.y;
    if(k>0.){vec2 q=o.xz+d.xz*k;q.y-=o.y*.3;float f=fb(q*.13+t*.012),f2=fb(q*.13+t*.012+SOL.xz*.4);
-    float den=smoothstep(dy<0.?.2:.44,dy<0.?.42:.8,f)*exp(-k*(dy<0.?.0025:.006));
-    float luz=clamp(.5+(f-f2)*(dy<0.?5.5:3.2),0.,1.);
+    float den=smoothstep(dy<0.?.26:.4,dy<0.?.52:.74,f)*exp(-k*(dy<0.?.0025:.006));
+    float luz=clamp(.5+(f-f2)*(dy<0.?5.5:3.6),0.,1.);
     vec3 nb=mix(vec3(.43,.25,.46),vec3(1.,.82,.7),luz)+vec3(1.,.55,.3)*pow(max(dot(d,SOL),0.),6.)*.25;
     c=mix(c,mix(nb,vec3(1.,.69,.55),1.-exp(-k*.0055)),den);}
-   float dentro=exp(-pow(dy/3.6,2.));
-   vec3 br=mix(vec3(.84,.55,.6),vec3(1.,.85,.75),fb(d.xy*2.6+vec2(0.,o.y*.5)+t*.05)+d.y*.35);
-   return mix(c,br,dentro*.93);}
+   float dentro=exp(-pow(dy/2.4,2.));
+   if(dentro>.01){vec3 br=mix(vec3(.78,.5,.58),vec3(1.,.85,.75),fb(d.xz*2.+d.y*2.+vec2(0.,o.y*.9)+t*.05)+d.y*.3);c=mix(c,br,dentro*.95);}
+   return c;}
+
+  // Gota en caída: esfera achatada por debajo por el aire, que vibra
+  float gota(vec3 q){
+   float R=${RADIO.toFixed(2)},v=sin(t*5.2)*.045+sin(t*8.1+1.)*.018,ch=.1+vel*.1;
+   float ab=smoothstep(.25*R,-R,q.y);
+   vec3 e=vec3(R*(1.+ch*.45-v*.5),R*(1.-ch*.55+v-ab*ch*.9),R*(1.+ch*.45-v*.5+sin(t*6.3)*.012));
+   float k0=length(q/e),k1=length(q/(e*e));
+   return k0*(k0-1.)/k1+sin(q.x*13.+t*4.)*sin(q.y*11.-t*5.)*sin(q.z*12.+t*3.)*.0035;}
+  // Salpicadura: corona, chorro central y gotas sueltas
+  float salpica(vec3 q){
+   float l=length(q.xz),y=q.y-choque(l),d=y*.75;
+   if(T<.4)d=smin(d,gota(q-vec3(0.,.3-T*2.4,0.)),.1);
+   float an=atan(q.z,q.x),S=18.,id=floor(an/6.28318*S+.5),z=h(vec2(id+40.,3.)),fa=(an-id*6.28318/S);
+   if(T<1.7){
+    float c=clamp(T/1.35,0.,1.),al=.86*sin(3.1416*pow(c,.72))*(.6+.1*sin(an*3.+1.)+.07*sin(an*7.)+(.12+.3*z)*pow(.5+.5*cos(an*S),2.5));
+    float rr=.34+.5*sqrt(T)+max(q.y,0.)*(.2+.55*c)+sin(an*7.+q.y*4.)*.018,gr=mix(.05,.016,clamp(q.y/max(al,.01),0.,1.))*smoothstep(1.4,.9,T);
+    float pared=max(abs(l-rr)*.8-gr,q.y-al);
+    float re=.34+.5*sqrt(T)+al*(.2+.55*c);
+    float borde=length(vec2(l-re,q.y-al))-.034*smoothstep(1.4,.8,T)*smoothstep(0.,.2,T);
+    d=smin(d,smin(pared,borde,.05),.13);}
+   // gotas que saltan del borde, en tiro parabólico
+   float g=T-.25-z*.3;
+   if(g>0.&&g<1.8){float rx=.72+g*(.55+z*.6),ry=.55+g*(1.15+z*.9)-g*g*1.55;
+    vec3 b=vec3(l*cos(fa)-rx,q.y-ry,l*sin(fa)-(z-.5)*.09);d=min(d,(length(b)-(.022+.034*fract(z*7.)))*.8);}
+   // chorro que sube cuando se cierra el cráter
+   float j=T-1.05;
+   if(j>0.&&j<2.1){float H=1.25*sin(3.1416*clamp(j/2.,0.,1.));
+    float f=clamp(q.y/max(H,.01),0.,1.),w=(.045+.17*pow(1.-f,3.)+.022*sin(q.y*9.-j*7.)*f)*smoothstep(0.,.45,j);
+    d=smin(d,max(l-w,q.y-H),.16);d=smin(d,length(q-vec3(0.,H,0.))-.088*smoothstep(0.,.5,j),.09);}
+   float s=T-1.75;
+   if(s>0.&&s<1.7){float yy=1.18+s*1.25-s*s*1.32;d=min(d,length(q-vec3(.03*s,yy,0.))-.082*(1.+.1*sin(s*16.)));}
+   return d;}
+  vec3 nG(vec3 q){vec2 e=vec2(.002,0);return normalize(vec3(gota(q+e.xyy)-gota(q-e.xyy),gota(q+e.yxy)-gota(q-e.yxy),gota(q+e.yyx)-gota(q-e.yyx)));}
+  vec3 nS(vec3 q){vec2 e=vec2(.004,0);return normalize(vec3(salpica(q+e.xyy)-salpica(q-e.xyy),salpica(q+e.yxy)-salpica(q-e.yxy),salpica(q+e.yyx)-salpica(q-e.yyx)));}
+
+  vec3 pinta(vec3 o,vec3 d){
+   if(T<=0.){
+    vec3 c0=o-G;float b=dot(c0,d),R=.42,D=b*b-dot(c0,c0)+R*R;
+    if(D>0.){
+     float k=-b-sqrt(D),fin=-b+sqrt(D),m=1.,mk=k;
+     for(int i=0;i<40;i++){float s=gota(c0+d*k);if(s<m){m=s;mk=k;}if(s<.0006||k>fin)break;k+=s*.9;}
+     if(m<.0006){
+      vec3 q=c0+d*k,N=nG(q),i1=refract(d,N,.752);
+      float w=.02;for(int i=0;i<28;i++){float s=-gota(q+i1*w);if(s<.0006&&w>.03)break;w+=max(s,.002)*.9;}
+      vec3 q2=q+i1*w,N2=-nG(q2),i2=refract(i1,N2,1.33);
+      if(dot(i2,i2)<.1){vec3 rb=reflect(i1,N2);i2=refract(rb,N2,.752);if(dot(i2,i2)<.1)i2=rb;}
+      vec3 a=mundo(G+q2,normalize(i2));
+      float F=.02+.98*pow(1.-max(dot(N,-d),0.),5.);
+      vec3 R1=reflect(d,N);
+      a=a*vec3(.95,.97,1.)+vec3(1.,.8,.6)*pow(max(dot(normalize(i2),SOL),0.),60.)*.8;
+      a=mix(a,cielo(vec3(R1.x,abs(R1.y),R1.z)),F);
+      a+=vec3(1.,.93,.84)*pow(max(dot(R1,normalize(SOL+vec3(0.,.35,0.))),0.),220.)*2.2;
+      a+=vec3(1.,.95,.9)*pow(max(dot(R1,normalize(vec3(-.5,.8,.35))),0.),90.)*.8;
+      return a;}}
+    // sombra y reflejo en el mar justo antes de tocar
+    return mundo(o,d);}
+   // caja alrededor del choque
+   vec3 q=o-vec3(G.x,0.,G.z);vec3 iv=1./d,a=(vec3(-2.6,-.6,-2.6)-q)*iv,b=(vec3(2.6,1.75,2.6)-q)*iv,mi=min(a,b),ma=max(a,b);
+   float k=max(max(mi.x,mi.y),max(mi.z,0.)),fin=min(ma.x,min(ma.y,ma.z));
+   if(k<fin&&T<8.){
+    bool toca=false;float s=1.;
+    for(int i=0;i<PASOS;i++){s=salpica(q+d*k);if(s<.0012*(1.+k*.4)){toca=true;break;}k+=s*.62;if(k>fin)break;}
+    if(!toca&&k<fin&&s<.008)toca=true;
+    if(toca){
+     vec3 w=q+d*k,N=nS(w);float l=length(w.xz),alt=w.y-choque(l);
+     float suelto=smoothstep(.015,.09,alt);
+     vec3 pi=piel(w.xz+G.xz,k);N=normalize(N+vec3(pi.x,0.,pi.z)*(1.-suelto)*smoothstep(.4,2.6,l+T*.3));
+     float orilla=smoothstep(1.9,2.4,l);
+     vec3 mr=agua(d,N,k,.45);
+     if(suelto<.01&&orilla>0.)return mix(mr,mundo(o,d),orilla);
+     // lámina de agua: deja pasar la luz del cielo
+     vec3 rf=normalize(d-N*.42);vec3 R=reflect(d,N);R.y=abs(R.y);
+     float F=.04+.96*pow(1.-max(dot(N,-d),0.),4.);
+     vec3 lam=mix(mundo(w+vec3(G.x,.02,G.z),rf)*vec3(.86,.93,1.)+vec3(.02,.05,.07),cielo(R),F)+vec3(1.,.88,.72)*pow(max(dot(R,SOL),0.),70.)*1.6+vec3(1.,.95,.9)*pow(max(dot(R,normalize(vec3(-.5,.8,.35))),0.),60.)*.6;
+     lam+=vec3(1.,.6,.36)*pow(max(dot(d,SOL),0.),4.)*.12;
+     return mix(mr,lam,suelto);}}
+   return mundo(o,d);}
   void main(){
-   vec2 v=(gl_FragCoord.xy*2.-res)/min(res.x,res.y);v.y-=.0;
-   float baja=mix(-.2,-.34,smoothstep(.55,.95,p))+m.y*.05;
-   vec3 o=vec3(0.,alto(),0.),d=normalize(vec3(v.x+m.x*.12,v.y,-1.75));
-   float ca=cos(baja),sa=sin(baja);d=vec3(d.x,ca*d.y-sa*d.z*-1.,ca*d.z-sa*d.y*-1.);
-   d=normalize(d);
-   vec3 c=mundo(o,d);
-   // la gota
-   float cae=smoothstep(.78,.88,p);
-   vec2 q=v-vec2(m.x*.04,.27+sin(t*.8)*.012-cae*cae*.86);
-   float est=1.+.1*sin(t*2.1)*.35+smoothstep(.2,.8,p)*.1;q.y/=est;q.x*=est;
-   float R=.27*(1.-cae*.72);
-   float pu=smoothstep(-.1,1.5,q.y/R);q.x*=1.+pu*pu*2.2+pu*.25;q.y/=1.+pu*.42;
-   float l=length(q)/R;
-   if(l<1.&&p<.885){
-    float z=sqrt(1.-l*l);vec3 N=vec3(q/R,z);
-    N.xy+=.05*vec2(sin(q.y*30.+t*2.),cos(q.x*26.-t*1.7))*z;N=normalize(N);
-    vec3 rf=refract(vec3(0,0,-1),N,.75);
-    vec3 dd=normalize(vec3(-q/R*1.15+rf.xy*.6+vec2(m.x*.12,.12),-1.1));
-    vec3 a=mundo(o,dd);
-    float ab=.03*l;a.r=mix(a.r,mundo(o,normalize(dd+vec3(ab,ab,0.))).r,.8);
-    float F=pow(1.-z,2.6);vec3 rx=reflect(vec3(0,0,-1),N);
-    a=a*(1.04-.55*pow(l,7.))+cielo(normalize(rx+vec3(0,.3,0)))*F*.75;
-    a+=vec3(1.,.95,.88)*(smoothstep(.17,.05,length((q/R-vec2(-.36,.44))*vec2(1.,1.6)))*.95+smoothstep(.9,1.,max(dot(N,normalize(vec3(.62,-.5,.6))),0.))*.5);
-    c=mix(c,a,smoothstep(1.,1.-3./(R*min(res.x,res.y)),l));}
-   c*=1.-.16*dot(v*.5,v*.5);
+   vec2 v=gl_FragCoord.xy/res*2.-1.;
+   vec3 d=normalize(giro*vec3(v.x*tan.x,(v.y-sube)*tan.y,-1.));
+   vec3 c=pinta(ojo,d);
+   v.x*=.9;c*=1.-.13*dot(v,v)*.6;
    c=c/(1.+max(c-.8,0.)*.7);
    c+=(h(gl_FragCoord.xy)-.5)/255.;
    gl_FragColor=vec4(c,1.);}`,
-})));
-animar(r, (w, a, dpr) => u.res.value.set(w * dpr, a * dpr), t => {
-  u.t.value = t; u.p.value = paso.p; u.m.value.set(raton.sx, raton.sy); r.render(esc, cam);
+})); cuadro.frustumCulled = false; esc.add(cuadro);
+
+// Otras gotas que caen al lado: dan la velocidad
+const K = movil ? 90 : 170, g = new THREE.InstancedBufferGeometry();
+g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+g.setAttribute('s', new THREE.InstancedBufferAttribute(new Float32Array(K * 4).map(() => Math.random()), 4));
+const ul = { corre: { value: 0 }, largo: { value: 0 }, G: u.G, ver: { value: 1 } };
+const hilos = new THREE.Mesh(g, new THREE.ShaderMaterial({
+  uniforms: ul, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: `attribute vec4 s;uniform float corre,largo,ver;uniform vec3 G;varying vec2 v;varying float o;
+  void main(){vec3 c=vec3(s.x-.5,fract(s.y+corre*(.6+s.w*.6))-.5,s.z-.5)*vec3(11.,7.,11.);
+   float cerca=length(c.xz);c+=G;float L=.03+largo*(.5+s.w);
+   vec4 a=viewMatrix*vec4(c-vec3(0.,L*.5,0.),1.),b=viewMatrix*vec4(c+vec3(0.,L*.5,0.),1.);
+   vec4 p=mix(a,b,position.y);vec2 e=b.xy/-b.z-a.xy/-a.z;e=length(e)<1e-4?vec2(0.,1.):normalize(e);
+   p.xy+=vec2(-e.y,e.x)*position.x*(.007+.009*s.w);
+   v=vec2(position.x,position.y);o=ver*smoothstep(.9,1.6,cerca)*smoothstep(.5,1.4,-p.z)*smoothstep(9.,4.,-p.z)*mix(1.,.45,clamp(largo*1.4,0.,1.));
+   gl_Position=projectionMatrix*p;}`,
+  fragmentShader: 'varying vec2 v;varying float o;void main(){float y=v.y*2.-1.;float a=(1.-v.x*v.x)*(1.-y*y);gl_FragColor=vec4(1.,.93,.88,a*o*.62);}',
+})); hilos.frustumCulled = false; lluvia.add(hilos);
+
+// Recorrido de cámara: [scroll, giro, elevación, distancia]
+const vista = [
+  [0, -.42, .13, 2.5], [.2, .35, .95, 2.7], [.4, 1.25, .16, 1.75], [.6, .55, -.52, 2.2],
+  [CHOQUE, -.12, .2, 3.3], [.9, -.5, .27, 3.7], [1, -.85, .34, 4.8],
+];
+function camara(p) {
+  let i = 0; while (i < vista.length - 2 && p > vista[i + 1][0]) i++;
+  const a = vista[i], b = vista[i + 1], z = vista[i - 1] || a, y = vista[i + 2] || b, k = Math.min(1, Math.max(0, (p - a[0]) / (b[0] - a[0]))), h = b[0] - a[0];
+  return [1, 2, 3].map(j => {
+    const m1 = (b[j] - z[j]) / (b[0] - z[0] || 1) * h, m2 = (y[j] - a[j]) / (y[0] - a[0] || 1) * h, k2 = k * k, k3 = k2 * k;
+    return (2 * k3 - 3 * k2 + 1) * a[j] + (k3 - 2 * k2 + k) * m1 + (-2 * k3 + 3 * k2) * b[j] + (k3 - k2) * m2;
+  });
+}
+let T = 0, otra = 0, antes = 30, vel = 0, corre = 0, alto = false; const m4 = new THREE.Matrix4();
+animar(r, (w, a, dpr) => {
+  u.res.value.set(w * dpr, a * dpr); alto = w < a; const ty = alto ? .6 : .46;
+  u.tan.value.set(ty * w / a, ty); cam.fov = Math.atan(ty) * 2 * 180 / Math.PI; cam.aspect = w / a; cam.updateProjectionMatrix();
+  cam.projectionMatrix.elements[9] = -u.sube.value; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+}, (t, dt) => {
+  const p = paso.p, s = Math.min(1, p / CHOQUE);
+  // caída libre: la altura baja con el cuadrado del recorrido
+  const H = 30 * (1 - s * s);
+  // el choque corre solo, a cámara lenta, en cuanto la gota toca el agua
+  if (H > .02) T = 0; else if (otra) T = 0; else if (dt && !quieto) T += dt * .62; else T = Math.max(.001, (p - CHOQUE) * 28);
+  if (dt) { vel += (Math.min(1, Math.abs(antes - H) / dt / 14) - vel) * Math.min(1, dt * 6); corre += dt * (.16 + vel * 1.5); }
+  antes = H;
+  // cuando el mar se calma cae otra gota
+  let Hg = H;
+  if (H > .02) otra = 0;
+  else if (T > 7.4 || otra) { otra += dt * .62; Hg = 7 - 4.9 * otra * otra; if (Hg <= .02) { otra = 0; T = .001; Hg = 0; } else T = 0; }
+  u.t.value = t; u.T.value = T; u.vel.value = vel; u.G.value.set(0, Hg + RADIO, 0);
+  let [az, el, di] = camara(p);
+  az += Math.sin(t * .23) * .1 + raton.sx * .28; el += Math.sin(t * .31) * .025 - raton.sy * .12; if (alto) di *= 1.45;
+  const F = V3(0, H + RADIO, 0); if (H < .02) F.y = RADIO + .1;
+  cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(di).add(F);
+  cam.position.y = Math.max(cam.position.y, .42);
+  // el agua sacude un poco la cámara al recibir el golpe
+  if (T > 0 && T < .6) cam.position.y += Math.sin(T * 60) * .012 * (1 - T / .6);
+  cam.up.set(Math.sin(t * .19) * .035, 1, 0); cam.lookAt(F); cam.updateMatrixWorld();
+  u.ojo.value.copy(cam.position); u.giro.value.setFromMatrix4(m4.extractRotation(cam.matrixWorld));
+  ul.corre.value = corre; ul.largo.value = vel * 1.1; ul.ver.value = Math.min(1, Math.max(0, H / 2));
+  r.clear(); r.render(esc, cam); if (H > .02) r.render(lluvia, cam);
 });

@@ -8,15 +8,16 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gupter:wght@400;500&display=swap">
 <link rel="stylesheet" href="../comun/base.css">
 <style>
-:root{--fondo:#c9798a;--tinta:#2b1230;--titulo:"Gupter",serif;--texto:"Figtree",sans-serif}
-header{color:#fff3ea;position:fixed;inset:0 0 auto;display:flex;justify-content:center;padding:22px}
+:root{--fondo:#c9798a;--tinta:#fff3ea;--titulo:"Gupter",serif;--texto:"Figtree",sans-serif}
+header{color:#3a1234;position:fixed;inset:0 0 auto;display:flex;justify-content:center;padding:22px}
 .marca{font-family:var(--titulo);font-size:26px}
-.menu{position:fixed;right:clamp(16px,3vw,44px);top:50%;transform:translateY(-50%);display:grid;justify-items:end;gap:4px;font-weight:500}
+.menu{position:fixed;right:clamp(16px,3vw,44px);top:50%;transform:translateY(-50%);display:grid;justify-items:end;gap:4px;font-weight:600;color:#fff3ea;text-shadow:0 0 12px #4a1a3ecc,0 1px 3px #4a1a3e99}
 .cap{height:150svh;display:flex;flex-direction:column;align-items:center;text-align:center;padding:66svh 20px 0}
 .cap:last-child{height:100svh}
 .cap h1,.cap h2{font-weight:400;font-size:clamp(38px,5.6vw,84px);line-height:1;letter-spacing:-.02em}
 .cap p{max-width:44ch;margin-top:14px}
-.c3,.c4{color:#fff3ea}
+main::before{content:'';position:fixed;inset:45% 0 0;pointer-events:none;background:linear-gradient(0deg,#2b1230a6,#2b123066 45%,#2b123000)}
+.cap>*{position:relative}
 .boton{margin-top:22px;border-radius:99px;border:1.5px solid currentColor;font-weight:600}
 @media(max-width:760px){.menu{font-size:14px}}
 </style></head>
