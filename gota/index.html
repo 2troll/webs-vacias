@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>&#8203;</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gupter:wght@400;500&display=swap">
+<link rel="stylesheet" href="../comun/base.css">
+<style>
+:root{--fondo:#c9798a;--tinta:#2b1230;--titulo:"Gupter",serif;--texto:"Figtree",sans-serif}
+header{color:#fff3ea;position:fixed;inset:0 0 auto;display:flex;justify-content:center;padding:22px}
+.marca{font-family:var(--titulo);font-size:26px}
+.menu{position:fixed;right:clamp(16px,3vw,44px);top:50%;transform:translateY(-50%);display:grid;justify-items:end;gap:4px;font-weight:500}
+.cap{height:150svh;display:flex;flex-direction:column;align-items:center;text-align:center;padding:66svh 20px 0}
+.cap:last-child{height:100svh}
+.cap h1,.cap h2{font-weight:400;font-size:clamp(38px,5.6vw,84px);line-height:1;letter-spacing:-.02em}
+.cap p{max-width:44ch;margin-top:14px}
+.c3,.c4{color:#fff3ea}
+.boton{margin-top:22px;border-radius:99px;border:1.5px solid currentColor;font-weight:600}
+@media(max-width:760px){.menu{font-size:14px}}
+</style></head>
+<body>
+<canvas id="escena" aria-hidden="true"></canvas>
+<header><a class="marca" href="#" data-t="marca" data-ir="c1"></a><nav class="menu"><a href="#" data-t="menu1" data-ir="c1"></a><a href="#" data-t="menu2" data-ir="c2"></a><a href="#" data-t="menu3" data-ir="c3"></a><a href="#" data-t="menu4" data-ir="c4"></a></nav></header>
+<main>
+<section id="c1" class="cap c1">
+  <h1 data-t="titulo1"></h1>
+  <p data-t="texto1"></p>
+  <a class="boton " href="#" data-t="boton1" data-ir="c2"></a>
+</section><section id="c2" class="cap c2">
+  <h2 data-t="titulo2"></h2>
+  <p data-t="texto2"></p>
+</section><section id="c3" class="cap c3">
+  <h2 data-t="titulo3"></h2>
+  <p data-t="texto3"></p>
+</section><section id="c4" class="cap c4">
+  <h2 data-t="titulo4"></h2>
+  <p data-t="texto4"></p>
+  <a class="boton " href="#" data-t="boton2"></a>
+</section>
+</main>
+<script src="textos.js"></script>
+<script type="importmap">{"imports":{"three":"../comun/three.js"}}</script>
+<script type="module" src="escena.js"></script>
+</body></html>

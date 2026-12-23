@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>&#8203;</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../comun/base.css">
+<style>
+:root{--fondo:#04243a;--tinta:#f1fbff;--titulo:"Familjen Grotesk",sans-serif;--texto:"Familjen Grotesk",sans-serif}
+header{position:fixed;inset:auto 0 0;display:flex;justify-content:space-between;align-items:center;gap:24px;padding:20px clamp(20px,4vw,56px)}
+.marca{font-weight:600;font-size:22px}.menu{display:flex;gap:28px}
+.cap{height:150svh;padding:18svh clamp(20px,4vw,56px) 0}
+.cap:last-child{height:100svh}
+.cap h1,.cap h2{font-weight:500;font-size:clamp(44px,8vw,124px);line-height:.95;letter-spacing:-.035em;max-width:11ch}
+.cap p{font-size:19px;max-width:36ch;margin-top:22px}
+.c2,.c4{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.boton{margin-top:30px;border-radius:4px 22px 4px 22px;background:#f1fbff;color:#04243a;font-weight:600}
+@media(max-width:760px){.menu{gap:16px;font-size:15px}.cap{padding-top:14svh}}
+</style></head>
+<body>
+<canvas id="escena" aria-hidden="true"></canvas>
+<header><a class="marca" href="#" data-t="marca" data-ir="c1"></a><nav class="menu"><a href="#" data-t="menu1" data-ir="c1"></a><a href="#" data-t="menu2" data-ir="c2"></a><a href="#" data-t="menu3" data-ir="c3"></a><a href="#" data-t="menu4" data-ir="c4"></a></nav></header>
+<main>
+<section id="c1" class="cap c1">
+  <h1 data-t="titulo1"></h1>
+  <p data-t="texto1"></p>
+  <a class="boton " href="#" data-t="boton1" data-ir="c2"></a>
+</section><section id="c2" class="cap c2">
+  <h2 data-t="titulo2"></h2>
+  <p data-t="texto2"></p>
+</section><section id="c3" class="cap c3">
+  <h2 data-t="titulo3"></h2>
+  <p data-t="texto3"></p>
+</section><section id="c4" class="cap c4">
+  <h2 data-t="titulo4"></h2>
+  <p data-t="texto4"></p>
+  <a class="boton " href="#" data-t="boton2"></a>
+</section>
+</main>
+<script src="textos.js"></script>
+<script type="importmap">{"imports":{"three":"../comun/three.js"}}</script>
+<script type="module" src="escena.js"></script>
+</body></html>
